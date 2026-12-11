@@ -24,7 +24,7 @@
 //
 // allocate - the allocation itself (the caller holds the mutex if kaP is thread-safe)
 //
-static char* allocate(CorAlloc* kaP, unsigned long long size)
+static inline char* allocate(CorAlloc* kaP, unsigned long long size, bool zero)
 {
   //
   // Every allocation is a multiple of 8 bytes, so every pointer handed out is 8-aligned: the buffers
@@ -77,7 +77,8 @@ static char* allocate(CorAlloc* kaP, unsigned long long size)
     kaP->allocPointer   += size;
     kaP->bytesLeft      -= size;
 
-    memset(start, 0, size);
+    if (zero == true)
+      memset(start, 0, size);
     return start;
   }
 
@@ -129,8 +130,9 @@ static char* allocate(CorAlloc* kaP, unsigned long long size)
   kaP->allocListTail = newKabP;
   
   char* start = kaP->allocPointer;  // As kaP->allocPointer is set to NEXT chunk in the next line
-  
-  memset(start, 0, size);
+
+  if (zero == true)
+    memset(start, 0, size);
 
   // Now, position the allocPointer for the next call ...
   kaP->allocPointer   += size;
@@ -164,10 +166,34 @@ char* corAlloc(CorAlloc* kaP, unsigned long long size)
     return NULL;
 
   if (kaP->threadSafe == false)
-    return allocate(kaP, size);
+    return allocate(kaP, size, true);
 
   pthread_mutex_lock(&kaP->mutex);
-  char* bufP = allocate(kaP, size);
+  char* bufP = allocate(kaP, size, true);
+  pthread_mutex_unlock(&kaP->mutex);
+
+  return bufP;
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
+// corAllocNoZero - corAlloc for a caller that writes every byte it will read: the memory is NOT zeroed
+//
+// corTree's node builders set every member of the node; the memset of each node (1.4 million of them in 2000 queries of
+// a 20-entity page) was 2 % of the query's instructions. An oversized allocation is zeroed all the same (calloc).
+//
+char* corAllocNoZero(CorAlloc* kaP, unsigned long long size)
+{
+  if (kaP == NULL)
+    return NULL;
+
+  if (kaP->threadSafe == false)
+    return allocate(kaP, size, false);
+
+  pthread_mutex_lock(&kaP->mutex);
+  char* bufP = allocate(kaP, size, false);
   pthread_mutex_unlock(&kaP->mutex);
 
   return bufP;
