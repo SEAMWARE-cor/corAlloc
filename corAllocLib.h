@@ -32,6 +32,7 @@
 // corAlloc - allocate 'size' bytes, zeroed, from the allocator
 //
 extern char* corAlloc(CorAlloc* kaP, unsigned long long size);
+extern char* corAllocNoZero(CorAlloc* kaP, unsigned long long size);   // not zeroed: the caller writes every byte it reads
 
 
 
