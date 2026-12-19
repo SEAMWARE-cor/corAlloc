@@ -30,6 +30,7 @@ LIB_SOURCES   = CorAllocStatus.c      \
                 corAlloc.c            \
                 corAllocRealloc.c     \
                 corAllocStrdup.c      \
+                corAllocPrintf.c      \
                 corAllocBufferInit.c  \
                 corAllocBufferReset.c \
                 corAllocVersion.c     \
