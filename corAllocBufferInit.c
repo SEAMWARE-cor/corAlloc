@@ -49,6 +49,7 @@ void corAllocBufferInit
   kaP->initBuf       = buf;
   kaP->initBufSize   = bufSize;
   kaP->allocations   = 0;
+  kaP->bytesUsed     = 0;
   kaP->allocPointer  = buf + skip;
   kaP->bytesLeft     = bufSize - skip;
   kaP->errorHook     = errorHook;

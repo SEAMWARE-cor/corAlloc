@@ -38,6 +38,8 @@ typedef struct CorAlloc
   CorAllocBuffer* allocListTail;  // tail pointer for O(1) append
 
   char*           name;           // For debugging purposes only
+  unsigned long long bytesUsed;   // bytes handed out since the init (each allocation's size, rounded up to 8): the
+                                  // difference over a stretch is what it allocated - corDB's response byte budget
 } CorAlloc;
 
 #endif  //  CORALLOC_CORALLOCSTRUCT_H_
