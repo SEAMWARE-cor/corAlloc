@@ -34,6 +34,7 @@ static inline char* allocate(CorAlloc* kaP, unsigned long long size, bool zero)
   // and on aarch64 a fault for any atomic or exclusive access to it.
   //
   size = (size + 7) & ~7ULL;
+  kaP->bytesUsed += size;
 
   //
   // Oversized allocations: any single item that wouldn't fit in a regular
