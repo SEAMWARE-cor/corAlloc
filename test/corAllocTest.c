@@ -154,6 +154,7 @@ COR_TEST(moreThanThereIs)                                               // a siz
 }
 
 
+#if defined(__linux__)    // mocks
 static int  mallocs    = 0;
 static int  mallocFrom = 0;                                             // malloc fails until this call
 
@@ -219,6 +220,7 @@ COR_TEST(noHook)
   COR_CHECK(corAllocStrdup(&ka, "a string longer than one chunk of this allocator, which has only sixty-four bytes") == NULL);
   COR_CHECK(corAllocPrintf(&ka, "%200d", 1) == NULL);
 }
+#endif  // mocks
 
 
 COR_TEST(resetTwice)

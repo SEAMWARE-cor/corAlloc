@@ -123,6 +123,7 @@ COR_TEST(waitInVain)
 }
 
 
+#if defined(__linux__)    // mocks
 static int waitError(pthread_cond_t* condP, pthread_mutex_t* mutexP, const struct timespec* tsP)
 {
   (void) condP;
@@ -141,6 +142,7 @@ COR_TEST(waitFails)
   COR_CHECK(corAllocMemAlloc(1) == NULL);
   corAllocMemFree(a, 100);
 }
+#endif  // mocks
 
 
 static void* waiter(void* arg)
@@ -184,6 +186,7 @@ COR_TEST(waitForRoom)                                                   // room 
 }
 
 
+#if defined(__linux__)    // mocks
 static void* noMalloc(size_t size)            { (void) size; return NULL; }
 static void* noCalloc(size_t n, size_t size)  { (void) n; (void) size; return NULL; }
 static void* noRealloc(void* p, size_t size)  { (void) p; (void) size; return NULL; }
@@ -202,3 +205,4 @@ COR_TEST(outOfMemory)
   COR_CHECK_INT(stats().allocated, 10);
   corAllocMemFree(a, 10);
 }
+#endif  // mocks
