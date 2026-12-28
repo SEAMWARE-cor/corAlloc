@@ -33,6 +33,14 @@ static inline char* allocate(CorAlloc* kaP, unsigned long long size, bool zero)
   // undefined behaviour in C (UBSan: "member access within misaligned address"), split cache lines,
   // and on aarch64 a fault for any atomic or exclusive access to it.
   //
+  // Nor is any of them within a header of 2^64 bytes: rounded up, or with the header added, that would be a small number.
+  //
+  if (size > ~0ULL - 7 - sizeof(CorAllocBuffer))
+  {
+    CORALLOC_ERROR_HOOK(kaP, CorAllocAllocError, "Unable to allocate oversized buffer", NULL);
+    return NULL;
+  }
+
   size = (size + 7) & ~7ULL;
   kaP->bytesUsed += size;
 
@@ -44,7 +52,7 @@ static inline char* allocate(CorAlloc* kaP, unsigned long long size, bool zero)
   // intentionally left untouched, so subsequent small allocations keep
   // draining the chunk we were already on.
   //
-  if (size >= kaP->allocSize - sizeof(CorAllocBuffer))
+  if (size + sizeof(CorAllocBuffer) >= kaP->allocSize)      // a sum: allocSize may be smaller than the header
   {
     unsigned long long  total = size + sizeof(CorAllocBuffer);
     CorAllocBuffer*     kabP  = (CorAllocBuffer*) calloc(1, total);
@@ -89,25 +97,26 @@ static inline char* allocate(CorAlloc* kaP, unsigned long long size, bool zero)
   // TWICE - and the unused rest of it for nothing. With a 256 KiB allocSize that was 11% of all
   // the instructions of a batch create: a request touches a fraction of the buffer it grows into.
   //
-  kaP->allocPointer = (char*) malloc(kaP->allocSize);
-  if (kaP->allocPointer == NULL)
+  // Into allocPointer only when there is one: until then the chunk we are on, and what is left of it, stay
+  //
+  char* chunk   = (char*) malloc(kaP->allocSize);
+  int   retries = 0;
+
+  while (chunk == NULL)
   {
-    int retries = 0;
-    
-    while (kaP->allocPointer == NULL)
+    if (++retries > 101)
     {
-      usleep(100);
-      kaP->allocPointer = (char*) malloc(kaP->allocSize);
-      ++retries;
-      if ((kaP->allocPointer == NULL) && (retries > 100))
-      {
-        COR_LIB_E("out of memory: malloc returned NULL, 100 times");
-        CORALLOC_ERROR_HOOK(kaP, CorAllocAllocError, "Unable to allocate buffer", NULL);
-        return NULL;
-      }
+      COR_LIB_E("out of memory: malloc returned NULL, 100 times");
+      CORALLOC_ERROR_HOOK(kaP, CorAllocAllocError, "Unable to allocate buffer", NULL);
+      return NULL;
     }
+
+    usleep(100);
+    chunk = (char*) malloc(kaP->allocSize);
   }
-  kaP->bytesLeft = kaP->allocSize;
+
+  kaP->allocPointer = chunk;
+  kaP->bytesLeft    = kaP->allocSize;
   // COR_LIB_I("KALL: right after allocating more buffer: %d bytes left", kaP->bytesLeft);
 
   //
