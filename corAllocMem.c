@@ -10,7 +10,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
-#include <errno.h>
 #include <time.h>
 
 #include "corAlloc/corAllocMem.h"
@@ -113,6 +112,20 @@ void corAllocMemWaitTimeoutSet(int timeoutMs)
 
 // -----------------------------------------------------------------------------
 //
+// roomFor - does 'size' fit under the limit? Never allocated + size: it may wrap
+//
+static bool roomFor(size_t size)
+{
+  if (corAllocMemState.limit == 0)
+    return true;
+
+  return (corAllocMemState.allocated <= corAllocMemState.limit) && (size <= corAllocMemState.limit - corAllocMemState.allocated);
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
 // waitForMemory - internal function to wait until memory is available
 //
 // Returns true if memory is available, false if timeout
@@ -120,12 +133,8 @@ void corAllocMemWaitTimeoutSet(int timeoutMs)
 //
 static bool waitForMemory(size_t size)
 {
-  // No limit set - always available
-  if (corAllocMemState.limit == 0)
-    return true;
-
-  // Check if allocation would exceed limit
-  if (corAllocMemState.allocated + size <= corAllocMemState.limit)
+  // No limit, or under it
+  if (roomFor(size))
     return true;
 
   // Memory not available - need to wait
@@ -146,13 +155,11 @@ static bool waitForMemory(size_t size)
   }
 
   // Wait for memory to be freed
-  while (corAllocMemState.allocated + size > corAllocMemState.limit)
+  while (roomFor(size) == false)
   {
     int rc = pthread_cond_timedwait(&corAllocMemState.cond, &corAllocMemState.mutex, &ts);
-    if (rc == ETIMEDOUT)
+    if (rc != 0)               // ETIMEDOUT, or an error
       return false;
-    if (rc != 0 && rc != ETIMEDOUT)
-      return false;  // Other error
   }
 
   return true;
@@ -208,7 +215,7 @@ void* corAllocMemAlloc(size_t size)
 void* corAllocMemCalloc(size_t n, size_t size)
 {
   size_t total = n * size;
-  if (total == 0)
+  if ((total == 0) || (total / n != size))         // the second: n * size wrapped
     return NULL;
 
   pthread_mutex_lock(&corAllocMemState.mutex);
@@ -290,9 +297,9 @@ void* corAllocMemRealloc(void* ptr, size_t oldSize, size_t newSize)
   if (corAllocMemState.allocated > corAllocMemState.highWaterMark)
     corAllocMemState.highWaterMark = corAllocMemState.allocated;
 
-  // Signal waiters if we shrank
+  // Wake the waiters if we shrank
   if (newSize < oldSize)
-    pthread_cond_signal(&corAllocMemState.cond);
+    pthread_cond_broadcast(&corAllocMemState.cond);
 
   pthread_mutex_unlock(&corAllocMemState.mutex);
 
@@ -322,8 +329,8 @@ void corAllocMemFree(void* ptr, size_t size)
   corAllocMemState.totalFreed += size;
   corAllocMemState.freeCalls++;
 
-  // Signal any threads waiting for memory
-  pthread_cond_signal(&corAllocMemState.cond);
+  // All of them, not one: the one woken may need more than there is, while another would fit
+  pthread_cond_broadcast(&corAllocMemState.cond);
 
   pthread_mutex_unlock(&corAllocMemState.mutex);
 }
@@ -405,11 +412,8 @@ void corAllocMemStatsGet(CorAllocMemStats* statsP)
 //
 bool corAllocMemAvailable(size_t size)
 {
-  if (corAllocMemState.limit == 0)
-    return true;
-
   pthread_mutex_lock(&corAllocMemState.mutex);
-  bool available = (corAllocMemState.allocated + size <= corAllocMemState.limit);
+  bool available = roomFor(size);
   pthread_mutex_unlock(&corAllocMemState.mutex);
 
   return available;

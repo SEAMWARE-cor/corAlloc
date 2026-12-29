@@ -26,16 +26,17 @@
 //
 char* corAllocRealloc(CorAlloc* kaP, char* origBuf, unsigned long long origSize, unsigned long long newSize)
 {
+  if (kaP == NULL)
+    return NULL;
+
   COR_LIB_T(CorAllocTraceAlloc, "%s re-allocating from %llu to %llu bytes", kaP->name, origSize, newSize);
 
   char* buf = corAlloc(kaP, newSize);
 
-  if (buf == NULL)
-  {
-    CORALLOC_ERROR_HOOK(kaP, CorAllocAllocError, "Unable to allocate buffer", NULL);
+  if (buf == NULL)                                          // corAlloc has called the error hook
     return NULL;
-  }
 
-  memcpy(buf, origBuf, origSize < newSize ? origSize : newSize);
+  if (origBuf != NULL)
+    memcpy(buf, origBuf, origSize < newSize ? origSize : newSize);
   return buf;
 }

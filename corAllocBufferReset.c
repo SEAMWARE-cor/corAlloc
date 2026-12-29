@@ -40,11 +40,18 @@ void corAllocBufferReset(CorAlloc* kaP, bool reuse)
       free(toFree);
   }
 
+  //
+  // Nothing of what was freed is reachable: a second reset frees nothing, an allocation takes a chunk of its own
+  //
+  kaP->allocList     = NULL;
   kaP->allocListTail = NULL;
+  kaP->allocPointer  = NULL;
+  kaP->bytesLeft     = 0;
 
   if (reuse == true)
   {
-    memset(kaP->initBuf, 0, kaP->initBufSize);
+    if (kaP->initBuf != NULL)
+      memset(kaP->initBuf, 0, kaP->initBufSize);
     corAllocBufferInit(kaP, kaP->initBuf, kaP->initBufSize, kaP->allocSize, kaP->errorHook, kaP->name);
   }
 }
