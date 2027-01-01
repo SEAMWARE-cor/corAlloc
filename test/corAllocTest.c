@@ -12,6 +12,7 @@
 #include <string.h>                     // memset
 
 #include "corBase/corUnitTest.h"        // COR_TEST, COR_CHECK*
+#include "corBase/corMemory.h"          // corMemoryWaitSet
 #include "corAlloc/corAlloc.h"
 #include "corAlloc/corAllocPrintf.h"    // corAllocPrintf
 #include "corAlloc/corAllocRealloc.h"   // corAllocRealloc
@@ -204,6 +205,46 @@ COR_TEST(outOfMemory)
   COR_CHECK_INT(errors, 2);
 
   mallocMock = NULL;
+  corAllocBufferReset(&ka, false);
+}
+
+
+
+//
+// With corMemoryWaitSet an allocation waits for memory: a chunk, and one with a buffer of its own
+//
+static int notYet;
+
+static void* mallocNotYet(size_t size)            { return (--notYet >= 0) ? NULL : __real_malloc(size); }
+static void* callocNotYet(size_t n, size_t size)  { return (--notYet >= 0) ? NULL : __real_calloc(n, size); }
+static void* reallocNotYet(void* p, size_t size)  { return (--notYet >= 0) ? NULL : __real_realloc(p, size); }
+
+COR_TEST(waitsForMemory)
+{
+  CorAlloc ka;
+  char     buf[64];
+
+  corAllocBufferInit(&ka, buf, sizeof(buf), 1024, NULL, "waits");
+  mallocMock  = mallocNotYet;
+  callocMock  = callocNotYet;
+  reallocMock = reallocNotYet;
+  corMemoryWaitSet(5000, 1024 * 1024, NULL);
+
+  notYet  = 3;
+  char* p = corAlloc(&ka, 500);
+  COR_CHECK((p != NULL) && (p[0] == 0) && (p[499] == 0));
+
+  notYet = 3;
+  p      = corAlloc(&ka, 5000);
+  COR_CHECK((p != NULL) && (p[0] == 0) && (p[4999] == 0));
+
+  notYet = 1;                                                           // larger than what is waited for
+  COR_CHECK(corAlloc(&ka, 2 * 1024 * 1024) == NULL);
+
+  corMemoryWaitSet(0, 0, NULL);
+  mallocMock  = NULL;
+  callocMock  = NULL;
+  reallocMock = NULL;
   corAllocBufferReset(&ka, false);
 }
 
