@@ -12,6 +12,7 @@
 #include <unistd.h>                     // usleep
 
 #include "corBase/corLibLog.h"          // COR_LIB_*
+#include "corBase/corMemory.h"          // corMalloc, corCalloc
 #include "corAlloc/CorAllocStatus.h"    // CorAllocStatus
 #include "corAlloc/CorAllocTraceLevel.h"        // Trace Levels for corAlloc library
 #include "corAlloc/corAllocHooks.h"     // CORALLOC_ERROR_HOOK
@@ -55,7 +56,7 @@ static inline char* allocate(CorAlloc* kaP, unsigned long long size, bool zero)
   if (size + sizeof(CorAllocBuffer) >= kaP->allocSize)      // a sum: allocSize may be smaller than the header
   {
     unsigned long long  total = size + sizeof(CorAllocBuffer);
-    CorAllocBuffer*     kabP  = (CorAllocBuffer*) calloc(1, total);
+    CorAllocBuffer*     kabP  = (CorAllocBuffer*) corCalloc(1, total);
 
     if (kabP == NULL)
     {
@@ -97,9 +98,10 @@ static inline char* allocate(CorAlloc* kaP, unsigned long long size, bool zero)
   // TWICE - and the unused rest of it for nothing. With a 256 KiB allocSize that was 11% of all
   // the instructions of a batch create: a request touches a fraction of the buffer it grows into.
   //
-  // Into allocPointer only when there is one: until then the chunk we are on, and what is left of it, stay
+  // Into allocPointer only when there is one: until then the chunk we are on, and what is left of it, stay.
+  // corMalloc: a program that has called corMemoryWaitSet waits in it, and for longer than the loop below
   //
-  char* chunk   = (char*) malloc(kaP->allocSize);
+  char* chunk   = (char*) corMalloc(kaP->allocSize);
   int   retries = 0;
 
   while (chunk == NULL)

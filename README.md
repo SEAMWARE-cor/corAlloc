@@ -77,7 +77,8 @@ Initializes the corAlloc allocator. Must be called before any allocations.
 char* corAlloc(CorAlloc* kaP, unsigned long long size);
 ```
 
-Allocates `size` bytes from the buffer. Returns pointer to allocated memory, or NULL on failure.
+Allocates `size` bytes from the buffer. Returns pointer to allocated memory, or NULL on failure. In a program that has called corBase's `corMemoryWaitSet`
+it waits for memory first.
 
 Every allocation is rounded up to a multiple of 8 bytes and handed out zeroed.
 
